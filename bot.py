@@ -204,15 +204,18 @@ class SetupView(SafeView):
         button.disabled = True
         await interaction.edit_original_response(view=self)
         async with lock:
+            stage = "создание структуры"
             try:
                 counts = await self.bot.provision.run(interaction.guild)
+                stage = "публикация информационных панелей"
                 await self.bot.publish_panels(interaction.guild)
                 await self.bot.audit(interaction.guild, "Структура сервера создана или восстановлена.")
                 await reply(interaction, f"Готово! Создано новых ролей: {counts['roles']}, категорий: {counts['categories']}, "
                             f"каналов: {counts['channels']}. Существующие объекты бота обновлены. Повторить можно через /setup.")
             except (ValueError, discord.HTTPException) as error:
                 LOG.exception("Setup failed")
-                await reply(interaction, f"Установка остановлена: {error}\n"
+                details = str(error) if isinstance(error, ValueError) else f"Шаг «{stage}»: {error}"
+                await reply(interaction, f"Установка остановлена: {details}\n"
                             "Созданное сохранено. Исправь указанную причину и повтори /setup — бот продолжит.")
         self.stop()
 

@@ -175,8 +175,10 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(readonly[self.guild.default_role].send_messages_in_threads)
         required = required_permissions(self.config)
         for overwrite in list(private.values()) + list(readonly.values()):
-            allowed, _ = overwrite.pair()
-            self.assertEqual(allowed.value & ~required.value, 0)
+            allowed, denied = overwrite.pair()
+            self.assertEqual((allowed.value | denied.value) & ~required.value, 0)
+            # Discord restricts channel-level MANAGE_ROLES overwrites to administrators.
+            self.assertIsNone(overwrite.manage_roles)
 
     async def test_invite_does_not_request_administrator_and_roles_fit_permissions(self):
         required = required_permissions(self.config)
@@ -185,6 +187,63 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
             for name in role["permissions"]:
                 self.assertTrue(getattr(required, name))
         self.assertTrue(all(not r["permissions"] for r in self.config["roles"] if r.get("self_assign")))
+
+    async def test_full_install_without_administrator_obeys_channel_overwrite_limits(self):
+        required = required_permissions(self.config)
+        self.guild.me.guild_permissions = required
+        original_category = self.guild.create_category.side_effect
+        original_text = self.guild.create_text_channel.side_effect
+        original_voice = self.guild.create_voice_channel.side_effect
+
+        def guarded(create, kwargs):
+            for overwrite in kwargs["overwrites"].values():
+                allowed, denied = overwrite.pair()
+                if overwrite.manage_roles is not None or (allowed.value | denied.value) & ~required.value:
+                    response = MagicMock(status=400, reason="Bad Request")
+                    raise discord.HTTPException(response, {"code": 50013, "message": "Missing Permissions"})
+            return create(**kwargs)
+
+        async def create_category(**kwargs):
+            return await guarded(original_category, kwargs)
+
+        self.guild.create_category.side_effect = create_category
+        self.guild.create_text_channel.side_effect = lambda **kwargs: guarded(original_text, kwargs)
+        self.guild.create_voice_channel.side_effect = lambda **kwargs: guarded(original_voice, kwargs)
+        result = await self.provision.run(self.guild)
+        self.assertEqual(result, {"roles": 10, "categories": 9, "channels": 29})
+        self.assertFalse(required.administrator)
+
+    async def test_missing_deny_permission_is_detected_before_mutation(self):
+        permitted = required_permissions(self.config)
+        permitted.mention_everyone = False
+        self.guild.me.guild_permissions = permitted
+        with self.assertRaisesRegex(ValueError, "mention_everyone"):
+            await self.provision.run(self.guild)
+        self.guild.create_role.assert_not_called()
+
+    async def test_role_reorder_does_not_edit_other_integrations(self):
+        unrelated = Role(9000, "Other bot integration", 1, self.guild, managed=True)
+        self.guild.roles.append(unrelated)
+        self.guild.bot_role.position = 2
+        original = self.guild.edit_role_positions
+
+        async def guarded(positions, **kwargs):
+            self.assertNotIn(unrelated, positions)
+            await original(positions, **kwargs)
+
+        self.guild.edit_role_positions = guarded
+        await self.provision.run(self.guild)
+
+    async def test_400_missing_permissions_reports_failed_category_and_can_resume(self):
+        original = self.guild.create_category.side_effect
+        response = MagicMock(status=400, reason="Bad Request")
+        error = discord.HTTPException(response, {"code": 50013, "message": "Missing Permissions"})
+        self.guild.create_category.side_effect = error
+        with self.assertRaisesRegex(ValueError, "категории ☁️ AFTERSHOT.*50013"):
+            await self.provision.run(self.guild)
+        self.guild.create_category.side_effect = original
+        result = await self.provision.run(self.guild)
+        self.assertEqual(result, {"roles": 0, "categories": 9, "channels": 29})
 
 
 if __name__ == "__main__":

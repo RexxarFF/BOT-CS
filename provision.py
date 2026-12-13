@@ -8,7 +8,8 @@ BASE_PERMISSIONS = ["view_channel", "send_messages", "read_message_history", "ad
                     "embed_links", "attach_files", "connect", "speak", "stream", "use_voice_activation",
                     "use_application_commands", "create_public_threads", "create_private_threads", "send_messages_in_threads"]
 BOT_EXTRA = ["manage_guild", "manage_channels", "manage_roles", "manage_messages", "move_members",
-             "mute_members", "deafen_members", "moderate_members", "kick_members", "ban_members", "view_audit_log"]
+             "mute_members", "deafen_members", "moderate_members", "kick_members", "ban_members", "view_audit_log",
+             "mention_everyone"]
 
 
 def permissions(names):
@@ -25,6 +26,7 @@ def required_permissions(config):
 class Provisioner:
     def __init__(self, config, store):
         self.config, self.store = config, store
+        self.stage = "проверка прав"
 
     def object(self, guild, kind, key):
         snowflake = self.store.get(f"{guild.id}:{kind}:{key}")
@@ -41,7 +43,10 @@ class Provisioner:
         needed = required_permissions(self.config)
         missing = [name for name, enabled in needed if enabled and not getattr(me.guild_permissions, name)]
         if missing:
-            raise ValueError("Боту не хватает прав: " + ", ".join(missing))
+            labels = {"mention_everyone": "Упоминать @everyone, @here и все роли (mention_everyone)"}
+            raise ValueError("Боту не хватает прав: " + ", ".join(labels.get(name, name) for name in missing)
+                             + ". Открой настройки сервера → Роли → интеграционная роль бота → Права. "
+                             "Разрешения и порядок его декоративной роли 🤖 AFTERSHOT не заменяют интеграционную роль.")
         if me.top_role == guild.default_role:
             raise ValueError("Подними интеграционную роль бота на самый верх в настройках сервера → Роли.")
         for spec in self.config["roles"]:
@@ -81,14 +86,26 @@ class Provisioner:
         result[guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True,
                                                         read_message_history=True, embed_links=True,
                                                         attach_files=True, connect=True, manage_channels=True,
-                                                        manage_roles=True, move_members=True)
+                                                        move_members=True)
         return result
 
     async def run(self, guild):
+        self.stage = "проверка прав"
+        try:
+            return await self._run(guild)
+        except discord.HTTPException as error:
+            hint = ""
+            if error.code == 50013:
+                hint = (" Проверь права интеграционной роли бота и подними её выше управляемых ролей. "
+                        "Если на сервере требуется 2FA для модерации, проверь 2FA владельца приложения.")
+            raise ValueError(f"Шаг «{self.stage}»: Discord {error.code}, {error.text}.{hint}") from error
+
+    async def _run(self, guild):
         self.preflight(guild)
         roles, channels = {}, {}
         counts = {"roles": 0, "categories": 0, "channels": 0}
         for spec in self.config["roles"]:
+            self.stage = f"создание или обновление роли {spec['name']}"
             role = self.object(guild, "role", spec["key"])
             kwargs = dict(name=spec["name"], colour=discord.Colour(int(spec["color"].lstrip("#"), 16)),
                           permissions=permissions(spec["permissions"]), hoist=spec.get("hoist", False),
@@ -102,6 +119,7 @@ class Provisioner:
             roles[spec["key"]] = role
         # Place our roles below the bot, above the other editable roles. Preserve unrelated relative order.
         # REST role creation and gateway cache updates can arrive in either order.
+        self.stage = "порядок ролей"
         fresh_roles = await guild.fetch_roles()
         top = discord.utils.get(fresh_roles, id=guild.me.top_role.id)
         if top is None:
@@ -109,13 +127,17 @@ class Provisioner:
         owned = {r.id for r in roles.values()}
         other = sorted((r for r in fresh_roles if r.id not in owned and r != guild.default_role and r < top),
                        key=lambda r: r.position)
-        ordered = other + list(reversed(list(roles.values())))
-        await guild.edit_role_positions(positions={role: i + 1 for i, role in enumerate(ordered)},
+        # Move only our roles; integrations belonging to other apps must not be edited.
+        ordered = list(reversed(list(roles.values())))
+        await guild.edit_role_positions(positions={role: len(other) + i + 1 for i, role in enumerate(ordered)},
                                         reason="AFTERSHOT: порядок ролей")
         if guild.owner:
+            self.stage = "выдача OWNER владельцу сервера"
             await guild.owner.add_roles(roles["owner"], reason="AFTERSHOT: владелец сервера")
+        self.stage = "выдача декоративной роли боту"
         await guild.me.add_roles(roles["bot"], reason="AFTERSHOT: оформление роли бота")
         for index, cat_spec in enumerate(self.config["categories"]):
+            self.stage = f"создание или обновление категории {cat_spec['name']}"
             category = self.object(guild, "category", cat_spec["key"])
             private = cat_spec.get("private", False)
             kw = dict(name=cat_spec["name"], position=index,
@@ -127,6 +149,7 @@ class Provisioner:
             else:
                 category = await category.edit(**kw)
             for position, spec in enumerate(cat_spec["channels"]):
+                self.stage = f"создание или обновление канала {spec['name']}"
                 channel = self.object(guild, "channel", spec["key"])
                 cls = discord.TextChannel if spec["type"] == "text" else discord.VoiceChannel
                 if channel and not isinstance(channel, cls):
@@ -146,6 +169,7 @@ class Provisioner:
                 else:
                     channel = await channel.edit(**kwargs)
                 channels[spec["key"]] = channel
+        self.stage = "название сервера и AFK"
         await guild.edit(name=self.config["name"], afk_channel=channels["afk"], afk_timeout=300,
                          reason="AFTERSHOT: название и AFK")
         return counts

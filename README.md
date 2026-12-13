@@ -63,10 +63,10 @@ Discord-сервер для своей компании: CS2, другие FPS, 
 
    - General: **View Channels, Manage Server, Manage Channels, Manage Roles, View Audit Log**.
    - Membership: **Kick Members, Ban Members, Moderate Members**.
-   - Text: **Send Messages, Read Message History, Manage Messages, Embed Links, Attach Files, Add Reactions, Use Application Commands, Create Public Threads, Create Private Threads, Send Messages in Threads**.
+   - Text: **Send Messages, Read Message History, Manage Messages, Embed Links, Attach Files, Add Reactions, Use Application Commands, Create Public Threads, Create Private Threads, Send Messages in Threads, Mention @everyone, @here and All Roles**.
    - Voice: **Connect, Speak, Video / Stream, Use Voice Activity, Move Members, Mute Members, Deafen Members**.
 
-   Числовой набор разрешений для стандартной схемы: **1479950855926**.
+   Числовой набор разрешений для стандартной схемы: **1479950986998**.
    Альтернатива генератору — после установки зависимостей:
 
    ```console
@@ -149,6 +149,13 @@ docker compose logs -f
 
 ## Если что-то не работает
 
+- **400 / 50013 Missing Permissions во время `/setup`:** в этой версии устранено назначение
+  `MANAGE_ROLES` в правах отдельных каналов (Discord ограничивает эту операцию администраторами).
+  Бот использует право Manage Roles на уровне своей интеграционной роли.
+  Для настройки запрета массовых упоминаний нужно разрешение **Mention @everyone, @here and All Roles** у бота.
+  Открой настройки сервера → Роли → интеграционная роль бота → Права и включи его.
+  Интеграционную роль держи выше создаваемых / управляемых ролей; декоративная роль `🤖 AFTERSHOT` её не заменяет.
+  Если ошибка повторится, сообщение теперь указывает конкретный шаг, роль, категорию или канал.
 - **403 / 50001 Missing Access при регистрации команд:** проверь, что `GUILD_ID` — ID именно сервера,
   а не канала, пользователя или Application ID. Включи режим разработчика Discord и скопируй ID через меню значка сервера.
   Проверь, что на сервер приглашён именно бот из приложения, которому принадлежит используемый токен.
