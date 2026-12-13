@@ -233,6 +233,8 @@ class Aftershot(commands.Bot):
         self.provision = Provisioner(self.config, self.store)
         self.locks = defaultdict(asyncio.Lock)
         self.voice_started = {}
+        self.commands_synced = False
+        self.last_sync_problem = None
 
     async def setup_hook(self):
         if not self.guild_id:
@@ -243,9 +245,81 @@ class Aftershot(commands.Bot):
         await self.add_cog(Features(self))
         target = discord.Object(id=self.guild_id)
         self.tree.copy_global_to(guild=target)
-        await self.tree.sync(guild=target)
         self.tree.on_error = self.command_error
         self.checkpoint.start()
+        # Guild membership is available after the gateway connects. Missing access
+        # must not abort login before the user can invite the bot to the server.
+        self.command_retry.start()
+
+    def install_url(self):
+        if self.application_id is None:
+            return "https://discord.com/developers/applications"
+        return discord.utils.oauth_url(self.application_id,
+                                       permissions=required_permissions(self.config),
+                                       guild=discord.Object(id=self.guild_id),
+                                       scopes=("bot", "applications.commands"))
+
+    def sync_problem(self, key, message, *args):
+        if self.last_sync_problem != key:
+            LOG.error(message, *args)
+            self.last_sync_problem = key
+
+    async def sync_commands(self):
+        async with self.locks["commands-sync"]:
+            if self.commands_synced:
+                return True
+            guild = self.get_guild(self.guild_id)
+            if guild is None:
+                available = ", ".join(f"{g.name} (GUILD_ID={g.id})" for g in self.guilds) or "нет серверов"
+                self.sync_problem(
+                    ("guild-missing", available),
+                    "Боту недоступен сервер GUILD_ID=%s. Доступные серверы: %s. "
+                    "Проверь, что GUILD_ID — ID сервера, а не канала или приложения. "
+                    "Пригласи именно этого бота через Guild Install: %s. "
+                    "Бот остаётся онлайн; после приглашения повторит регистрацию. "
+                    "Если меняешь GUILD_ID в .env или панели хостинга — перезапусти процесс.",
+                    self.guild_id, available, self.install_url())
+                return False
+            if guild.unavailable:
+                return False
+            try:
+                registered = await self.tree.sync(guild=discord.Object(id=self.guild_id))
+            except discord.Forbidden as error:
+                self.sync_problem(
+                    ("forbidden", error.code),
+                    "Discord отклонил регистрацию команд на сервере %s (код %s: %s). "
+                    "Проверь GUILD_ID и установку приложения на этот сервер. "
+                    "Повтори Guild Install для текущего приложения с bot + applications.commands: %s. "
+                    "Бот продолжает работу и повторит регистрацию через 2 минуты.",
+                    self.guild_id, error.code, error.text, self.install_url())
+                return False
+            except discord.HTTPException as error:
+                self.sync_problem(("http", error.status, error.code),
+                                  "Не удалось зарегистрировать команды (HTTP %s, Discord %s). "
+                                  "Повторная попытка через 2 минуты.", error.status, error.code)
+                return False
+            self.commands_synced = True
+            self.last_sync_problem = None
+            LOG.info("Зарегистрировано команд: %s на сервере %s. Владелец может выполнить /setup.",
+                     len(registered), self.guild_id)
+            return True
+
+    @tasks.loop(minutes=2)
+    async def command_retry(self):
+        await self.sync_commands()
+
+    @command_retry.before_loop
+    async def before_command_retry(self):
+        await self.wait_until_ready()
+
+    async def on_guild_join(self, guild):
+        if guild.id == self.guild_id:
+            await self.sync_commands()
+
+    async def on_guild_remove(self, guild):
+        if guild.id == self.guild_id:
+            self.commands_synced = False
+            self.last_sync_problem = None
 
     async def command_error(self, interaction, error):
         original = getattr(error, "original", error)
@@ -317,9 +391,9 @@ class Aftershot(commands.Bot):
 
     async def on_ready(self):
         LOG.info("Online as %s | guild %s", self.user, self.guild_id)
+        await self.sync_commands()
         guild = self.get_guild(self.guild_id)
         if not guild:
-            LOG.error("Бот отсутствует на сервере GUILD_ID=%s", self.guild_id)
             return
         # Restore empty-room cleanup after a process restart.
         for key, data in self.store.scan("room:"):
@@ -381,6 +455,7 @@ class Aftershot(commands.Bot):
         await self.wait_until_ready()
 
     async def close(self):
+        self.command_retry.cancel()
         self.checkpoint.cancel()
         for key in list(self.voice_started):
             self.flush_voice(key, stop=True)
