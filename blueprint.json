@@ -1,0 +1,66 @@
+{
+  "name": "AFTERSHOT",
+  "tagline": "Последний выстрел. Следующая катка.",
+  "color": "#7C83FF",
+  "roles": [
+    {"key":"owner","name":"👑 OWNER","color":"#F5F7FF","permissions":[],"hoist":true},
+    {"key":"admin","name":"⚡ ADMIN","color":"#7C83FF","permissions":["manage_guild","manage_channels","manage_roles","manage_messages","move_members","mute_members","deafen_members","moderate_members","kick_members","ban_members","view_audit_log"],"hoist":true},
+    {"key":"moderator","name":"🛡️ MODERATOR","color":"#4DA3FF","permissions":["manage_messages","move_members","mute_members","deafen_members","moderate_members"],"hoist":true},
+    {"key":"bot","name":"🤖 AFTERSHOT","color":"#44D7E8","permissions":[],"hoist":true},
+    {"key":"core","name":"💎 CORE","color":"#FFCB6B","permissions":[],"hoist":true},
+    {"key":"player","name":"🎮 PLAYER","color":"#AAB4C8","permissions":[],"hoist":false,"self_assign":true},
+    {"key":"cs2","name":"💣 CS2","color":"#E9AA48","permissions":[],"self_assign":true},
+    {"key":"fps","name":"🎯 FPS","color":"#EF7188","permissions":[],"self_assign":true},
+    {"key":"party_ping","name":"📣 НА СБОР","color":"#000000","permissions":[],"self_assign":true},
+    {"key":"night","name":"🌙 НОЧНАЯ СМЕНА","color":"#000000","permissions":[],"self_assign":true}
+  ],
+  "categories": [
+    {"key":"start","name":"☁️ AFTERSHOT","channels":[
+      {"key":"welcome","name":"👋・на-подключении","type":"text","readonly":true,"topic":"Ты на месте. Знакомься с командой и выбирай игры."},
+      {"key":"info","name":"📌・информация","type":"text","readonly":true,"topic":"О сервере, общении и порядке в голосовых."},
+      {"key":"roles","name":"🎭・выбор-ролей","type":"text","readonly":true,"topic":"Выбирай игры и уведомления кнопками."}
+    ]},
+    {"key":"social","name":"💬 ТОЧКА СБОРА","channels":[
+      {"key":"chat","name":"💬・общение","type":"text","topic":"Основной чат нашей компании."},
+      {"key":"news","name":"📣・объявления","type":"text","readonly":true,"topic":"Важное для всей команды."},
+      {"key":"memes","name":"😂・мемы","type":"text","topic":"Внутренние шутки и мемы."},
+      {"key":"clips","name":"🎬・моменты","type":"text","topic":"Клатчи, фейлы и лучшие моменты."}
+    ]},
+    {"key":"party","name":"🎯 ИЩЕМ КАТКУ","channels":[
+      {"key":"looking","name":"🟢・кто-играет","type":"text","topic":"Создай сбор: /party. Присоединяйся кнопкой."},
+      {"key":"fifth","name":"🔎・ищем-пятого","type":"text","topic":"Не хватает человека? Пиши сюда."},
+      {"key":"schedule","name":"📅・вечерний-сбор","type":"text","topic":"Договариваемся, когда собираемся."}
+    ]},
+    {"key":"games","name":"🔫 ИГРОВАЯ","channels":[
+      {"key":"cs_chat","name":"💣・counter-strike","type":"text","topic":"Всё о CS2."},
+      {"key":"fps_chat","name":"⚡・другие-fps","type":"text","topic":"Другие шутеры и новые игры."},
+      {"key":"tactics","name":"🧠・тактики","type":"text","topic":"Раскидки, позиции и схемы."},
+      {"key":"settings","name":"⚙️・настройки","type":"text","topic":"Конфиги, прицелы и чувствительность."}
+    ]},
+    {"key":"voice","name":"🔊 НА СВЯЗИ","channels":[
+      {"key":"chill","name":"☕・чилл","type":"voice"},
+      {"key":"gaming","name":"🎮・играем","type":"voice"},
+      {"key":"watch","name":"🎥・смотрим","type":"voice"}
+    ]},
+    {"key":"match","name":"💣 МАТЧМЕЙКИНГ","channels":[
+      {"key":"stack1","name":"💣・пачка-01","type":"voice","limit":5},
+      {"key":"stack2","name":"💣・пачка-02","type":"voice","limit":5},
+      {"key":"team_a","name":"⚔️・команда-а","type":"voice","limit":5},
+      {"key":"team_b","name":"🛡️・команда-б","type":"voice","limit":5}
+    ]},
+    {"key":"temp","name":"➕ СВОЯ КОМНАТА","channels":[
+      {"key":"room_panel","name":"🎛️・управление-комнатой","type":"text","readonly":true,"topic":"Кнопки работают для владельца своей временной комнаты."},
+      {"key":"generator","name":"➕・создать-комнату","type":"voice"},
+      {"key":"afk","name":"💤・афк","type":"voice"}
+    ]},
+    {"key":"bot_area","name":"🤖 AFTERSHOT BOT","channels":[
+      {"key":"commands","name":"🤖・команды","type":"text","topic":"/help — команды бота."},
+      {"key":"stats","name":"📊・статистика","type":"text","topic":"/card — голосовая активность и награды."},
+      {"key":"achievements","name":"🏆・достижения","type":"text","readonly":true,"topic":"/award — награды от руководства."}
+    ]},
+    {"key":"staff","name":"🔒 УПРАВЛЕНИЕ","private":true,"channels":[
+      {"key":"staff_chat","name":"🛠️・управление","type":"text","topic":"Закрытый чат руководства и модераторов."},
+      {"key":"logs","name":"📋・журнал","type":"text","readonly":true,"topic":"Действия установщика, бота и служебные ошибки."}
+    ]}
+  ]
+}
